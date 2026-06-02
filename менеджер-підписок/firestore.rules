@@ -1,0 +1,127 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    function isSuperAdmin() {
+      return request.auth != null && request.auth.token.email == 'ulickadmitricok@gmail.com';
+    }
+
+    function isTeamMember() {
+      return request.auth != null && exists(/databases/$(database)/documents/team/$(request.auth.token.email));
+    }
+
+    function isAllowedUser() {
+      return isSuperAdmin() || isTeamMember();
+    }
+
+    function getTeamMemberData() {
+      return get(/databases/$(database)/documents/team/$(request.auth.token.email)).data;
+    }
+
+    function canAddOrders() {
+      return isSuperAdmin() || (isTeamMember() && getTeamMemberData().get('permissions', {}).get('canAddOrders', true) == true);
+    }
+
+    function canEditOrders() {
+      return isSuperAdmin() || (isTeamMember() && getTeamMemberData().get('permissions', {}).get('canEditOrders', true) == true);
+    }
+
+    function canDeleteOrders() {
+      return isSuperAdmin() || (isTeamMember() && getTeamMemberData().get('permissions', {}).get('canDeleteOrders', true) == true);
+    }
+    
+    function isValidId(id) {
+      return id is string && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+    
+    function isValidOrder(data) {
+      return data.keys().hasAll(['orderDate', 'productName', 'contact', 'ownerId', 'createdAt', 'updatedAt']) 
+        && data.orderDate is string && data.orderDate.size() <= 20
+        && data.productName is string && data.productName.size() <= 200
+        && data.contact is string && data.contact.size() <= 100
+        && data.ownerId is string
+        && data.createdAt is string
+        && data.updatedAt is string
+        && (
+            !('endDate' in data) || (data.endDate is string && data.endDate.size() <= 20)
+        )
+        && (
+            !('notes' in data) || (data.notes is string && data.notes.size() <= 2000)
+        )
+        && (
+            !('isCompleted' in data) || data.isCompleted is bool
+        )
+        && (
+            !('status' in data) || (data.status is string && data.status.size() <= 50)
+        )
+        && (
+            !('price' in data) || data.price is number
+        )
+        && (!('clientId' in data) || data.clientId is string || data.clientId == null)
+        && (!('source' in data) || data.source is string || data.source == null)
+        && (!('tags' in data) || data.tags is list)
+        && (!('activities' in data) || data.activities is list)
+        && (!('tasks' in data) || data.tasks is list);
+    }
+
+    function isValidClient(data) {
+      return data.keys().hasAll(['name', 'ownerId', 'createdAt', 'updatedAt'])
+        && data.name is string
+        && data.ownerId is string;
+    }
+
+    match /team/{email} {
+      allow read: if isAllowedUser();
+      allow write: if isSuperAdmin();
+    }
+
+    match /orders/{orderId} {
+      allow get: if isAllowedUser() && isValidId(orderId);
+      allow list: if isAllowedUser();
+      
+      allow create: if canAddOrders() 
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().ownerId == request.auth.uid;
+        
+      allow update: if canEditOrders() 
+        && isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt;
+        
+      allow delete: if canDeleteOrders() 
+        && isValidId(orderId);
+    }
+
+    match /clients/{clientId} {
+      allow get: if isAllowedUser() && isValidId(clientId);
+      allow list: if isAllowedUser();
+      
+      allow create: if canAddOrders() 
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().ownerId == request.auth.uid;
+        
+      allow update: if canEditOrders() 
+        && isValidId(clientId)
+        && isValidClient(incoming())
+        && incoming().ownerId == existing().ownerId
+        && incoming().createdAt == existing().createdAt;
+        
+      allow delete: if canDeleteOrders() 
+        && isValidId(clientId);
+    }
+  }
+}

@@ -1,0 +1,27 @@
+{
+  "entities": {
+    "Order": {
+      "title": "Order",
+      "description": "A customer subscription or product order.",
+      "type": "object",
+      "properties": {
+        "orderDate": { "type": "string" },
+        "productName": { "type": "string" },
+        "contact": { "type": "string" },
+        "endDate": { "type": "string", "description": "Optional for subscriptions" },
+        "notes": { "type": "string" },
+        "isCompleted": { "type": "boolean" },
+        "ownerId": { "type": "string" },
+        "createdAt": { "type": "string" },
+        "updatedAt": { "type": "string" }
+      },
+      "required": ["orderDate", "productName", "contact", "ownerId", "createdAt", "updatedAt"]
+    }
+  },
+  "firestore": {
+    "/orders/{orderId}": {
+      "schema": "Order",
+      "description": "Stores user orders."
+    }
+  }
+}
